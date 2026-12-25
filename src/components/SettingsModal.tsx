@@ -5,6 +5,7 @@ import { formatDate, today } from "../lib/contract";
 import { checkOrsKey, KEY_CHECK_MESSAGE, KeyCheck } from "../lib/roads";
 import { PotentialsTab } from "../hooks/usePotentials";
 import { APP_COMMIT, APP_VERSION, builtOn } from "../lib/version";
+import BackupSection from "./BackupSection";
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -365,6 +366,8 @@ export default function SettingsModal({
             points' coordinates.
           </p>
         </section>
+
+        <BackupSection />
 
         <div className="settings-footer flex items-center gap-3">
           <span className="text-[11px] text-gray-400 flex-1">Saved in this browser only.</span>

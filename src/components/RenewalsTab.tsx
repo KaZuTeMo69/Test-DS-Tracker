@@ -1,5 +1,9 @@
 import { memo, useMemo, useState } from "react";
+import { CalendarPlus } from "lucide-react";
 import { Store } from "../types";
+import { useSettings } from "../hooks/useSettings";
+import { renewalCalendar } from "../lib/calendar";
+import { download } from "../lib/download";
 import { formatDate, pluralDays, today } from "../lib/contract";
 import { PAYMENT_WARNING_DAYS, paymentInfo, PaymentStatus } from "../lib/payments";
 import RenewalTimeline from "./RenewalTimeline";
@@ -120,6 +124,36 @@ function PaymentsList({ stores, totalStores, selectedId, onSelectStore }: Props)
   );
 }
 
+/**
+ * The renewal dates ahead of the stores shown, as a calendar file to import into Google Calendar, Outlook or Apple
+ * Calendar, with reminders.
+ */
+function CalendarExport({ stores }: { stores: Store[] }) {
+  const { leadDays, warningDays } = useSettings();
+  const { text, count } = useMemo(
+    () => renewalCalendar(stores, { leadDays, warningDays }),
+    [stores, leadDays, warningDays],
+  );
+  return (
+    <div className="calendar-export">
+      <button
+        className="layer-action"
+        disabled={!count}
+        onClick={() => download(`renewals-${new Date().toISOString().slice(0, 10)}.ics`, text, "text/calendar")}
+        title="A calendar file to import into Google Calendar, Outlook or Apple Calendar"
+      >
+        <CalendarPlus size={13} />
+        Add to calendar
+      </button>
+      <span className="calendar-export-note">
+        {count
+          ? `${count} renewal ${count === 1 ? "date" : "dates"} ahead, with reminders · .ics file`
+          : "No renewal dates ahead for these stores"}
+      </span>
+    </div>
+  );
+}
+
 /** The Renewals tab: the 12-month renewals chart, or the payments due. */
 export default function RenewalsTab(props: Props) {
   const [view, setView] = useState<View>("renewals");
@@ -150,7 +184,14 @@ export default function RenewalsTab(props: Props) {
           </button>
         ))}
       </div>
-      {view === "renewals" ? <RenewalTimeline {...props} /> : <PaymentsList {...props} />}
+      {view === "renewals" ? (
+        <>
+          <CalendarExport stores={props.stores} />
+          <RenewalTimeline {...props} />
+        </>
+      ) : (
+        <PaymentsList {...props} />
+      )}
     </div>
   );
 }

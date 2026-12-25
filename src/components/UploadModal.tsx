@@ -13,7 +13,8 @@ import {
   X,
 } from "lucide-react";
 import { Store } from "../types";
-import { csvHeaders, parseCSVData, parseJSONData } from "../lib/importer";
+import { ColumnChoices, csvHeaders, parseCSVData, parseJSONData } from "../lib/importer";
+import ColumnsEditor from "./ColumnsEditor";
 
 interface UploadModalProps {
   isOpen: boolean;
@@ -23,6 +24,14 @@ interface UploadModalProps {
   isLoading?: boolean;
   loadingMsg?: string;
   error?: string | null;
+  // The Columns menu for the sheet last read, once one has been (even if its columns weren't found)
+  columns?: {
+    sheetKey: string;
+    headers: string[];
+    rows: string[][];
+    saved: ColumnChoices;
+    onApply: (choices: ColumnChoices) => void;
+  } | null;
 }
 
 // Choose the parser from the content itself: JSON starts with [ or {, anything else is CSV/TSV
@@ -64,6 +73,7 @@ export default function UploadModal({
   isLoading,
   loadingMsg,
   error,
+  columns,
 }: UploadModalProps) {
   const [activeTab, setActiveTab] = useState<Tab>("file");
   const [sheetUrl, setSheetUrl] = useState("");
@@ -302,6 +312,16 @@ export default function UploadModal({
                   </>
                 )}
               </button>
+              {columns && (
+                <ColumnsEditor
+                  key={columns.sheetKey}
+                  headers={columns.headers}
+                  rows={columns.rows}
+                  saved={columns.saved}
+                  busy={!!isLoading}
+                  onApply={columns.onApply}
+                />
+              )}
               <p className="modal-note">
                 <ShieldCheck size={14} className="shrink-0" />
                 <span>
