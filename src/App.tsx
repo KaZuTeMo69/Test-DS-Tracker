@@ -577,6 +577,18 @@ export default function App() {
         isLoading={data.isLoading}
         loadingMsg={data.loadingMsg}
         error={data.error}
+        columns={
+          data.sheetTable && {
+            // A new reading of the sheet starts the menu again from what's saved
+            sheetKey: `${data.sheetTable.id}|${data.sheetTable.headers.join("|")}`,
+            headers: data.sheetTable.headers,
+            rows: data.sheetTable.rows,
+            saved: data.sheetTableChoices,
+            onApply: async (choices) => {
+              if (await data.applyColumnChoices(choices)) setIsUploadModalOpen(false);
+            },
+          }
+        }
       />
 
       {!focusMode && (
@@ -715,6 +727,7 @@ export default function App() {
                   layers={mapLayers.layers}
                   cityMedian={medianFor(cityMedians, selectedPotential.city)}
                   storeHeaders={data.storeHeaders}
+                  columnChoices={data.columnChoices}
                   draft={potentials.draftIds.has(selectedPotential.id)}
                   sheetLink={data.sheetId ? spreadsheetLink(data.sheetId) : null}
                   tab={potentials.tab}

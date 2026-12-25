@@ -1,7 +1,7 @@
 import { Store, ZoneLayer } from "../types";
 import { csvCell, STORE_SHEET_HEADERS } from "./csvExport";
 import { escapeXml } from "./kmlExport";
-import { normalizeHeader, parseDelimited, StoreField, storeColumnFields } from "./importer";
+import { ColumnChoices, normalizeHeader, parseDelimited, StoreField, storeColumnFields } from "./importer";
 import { pointInZone, ZoneHit } from "./coverage";
 import { hexToKmlColor, zoneColor } from "./layers";
 import { parseCoordinateInput } from "./coords";
@@ -572,9 +572,9 @@ export const tsvCell = (v: string | number | null | undefined) =>
  * One tab-separated row to paste into the store sheet: the Potential's values under the columns they belong to, in
  * the order of the sheet (or file) loaded, blank elsewhere. Without one, the sample sheet's order.
  */
-export function storeRowTsv(p: Potential, headers: string[] | null): string {
+export function storeRowTsv(p: Potential, headers: string[] | null, choices: ColumnChoices = {}): string {
   const cols = headers && headers.length ? headers : STORE_SHEET_HEADERS;
-  return storeColumnFields(cols)
+  return storeColumnFields(cols, headers && headers.length ? choices : {})
     .map((field) => tsvCell(field ? STORE_VALUE[field]?.(p) : ""))
     .join("\t");
 }

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Store } from "../types";
 import { SAMPLE_STORES } from "../data/sampleStores";
-import { rowsToStores } from "../lib/importer";
+import { ColumnChoices, rowsToStores } from "../lib/importer";
+import { loadColumnChoices, saveColumnChoices } from "../lib/columnChoices";
 import { fetchSheetTable } from "../lib/sheets";
 import { loadSheetId, saveSheetId } from "../lib/storage";
 
@@ -68,6 +69,11 @@ export function useStores(notify: (msg: string) => void) {
   const syncFailedRef = useRef(false);
   // The sheet each successful load came from, and how many there have been: the Potentials tab is read after each
   const [sheetSync, setSheetSync] = useState<{ id: string; count: number }>({ id: "", count: 0 });
+  // The last sheet read from Google, even when its columns couldn't be matched, for the Columns menu
+  const [sheetTable, setSheetTable] = useState<{ id: string; headers: string[]; rows: string[][] } | null>(null);
+  // The linked sheet's chosen columns, for copying a row in its order
+  const [columnChoices, setColumnChoices] = useState<ColumnChoices>(() => loadColumnChoices(sheetId));
+  useEffect(() => setColumnChoices(loadColumnChoices(sheetId)), [sheetId]);
 
   const loadDataFromSheet = useCallback(
     async (id: string, mode: SheetLoad): Promise<boolean> => {
@@ -84,7 +90,8 @@ export function useStores(notify: (msg: string) => void) {
       try {
         const table = await fetchSheetTable(id, SHEET_TAB);
         if (seq !== loadSeqRef.current) return false;
-        const data = rowsToStores(table.headers, table.rows);
+        setSheetTable({ id, ...table });
+        const data = rowsToStores(table.headers, table.rows, loadColumnChoices(id));
 
         if (data.length === 0) {
           throw new Error("No store data found in this sheet. Please ensure it follows the required column schema.");
@@ -175,6 +182,27 @@ export function useStores(notify: (msg: string) => void) {
     if (sheetId) loadDataFromSheet(sheetId, "manual");
   };
 
+  /**
+   * Saves the columns chosen for the sheet last read and reads it again with them: the linked sheet syncs, and a
+   * new sheet whose columns weren't found is linked once it loads. True once it has loaded.
+   */
+  const applyColumnChoices = async (choices: ColumnChoices): Promise<boolean> => {
+    if (!sheetTable) return false;
+    const id = sheetTable.id;
+    saveColumnChoices(id, choices);
+    setError(null);
+    if (id === sheetId) {
+      setColumnChoices(loadColumnChoices(id));
+      return loadDataFromSheet(id, "manual");
+    }
+    if (await loadDataFromSheet(id, "import")) {
+      setSheetId(id);
+      saveSheetId(id);
+      return true;
+    }
+    return false;
+  };
+
   const importStores = (importedStores: Store[], sourceName: string, headers: string[] | null = null) => {
     // The file replaces the sheet as the data source, so stop syncing the sheet;
     // otherwise the next auto-refresh would overwrite the imported stores
@@ -222,5 +250,10 @@ export function useStores(notify: (msg: string) => void) {
     storeHeaders,
     // The sheet of the last successful load ("" once none is linked) and a count of loads, for the Potentials tab
     sheetSync,
+    // The Columns menu: the sheet last read (headers and rows), its saved choices, and choosing them
+    sheetTable,
+    sheetTableChoices: sheetTable ? loadColumnChoices(sheetTable.id) : {},
+    applyColumnChoices,
+    columnChoices,
   };
 }

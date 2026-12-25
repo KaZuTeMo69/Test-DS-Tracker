@@ -1,4 +1,5 @@
 import { CSSProperties, KeyboardEvent, ReactNode, useMemo, useState } from "react";
+import { ColumnChoices } from "../lib/importer";
 import { Check, ClipboardCopy, Copy, ExternalLink, MapPin, Pencil, X } from "lucide-react";
 import CardFrame from "./CardFrame";
 import ConfirmButton from "./ConfirmButton";
@@ -36,6 +37,7 @@ interface PotentialCardProps {
   layers: ZoneLayer[];
   cityMedian: CityMedian | undefined; // the city's median store rent per m²
   storeHeaders: string[] | null; // the loaded sheet's columns, for Copy as store row
+  columnChoices?: ColumnChoices; // and the columns chosen for that sheet
   // A draft was added in the app and can be edited here; the others are rows of the sheet's Potentials tab,
   // edited in Google Sheets (sheetLink opens the spreadsheet)
   draft: boolean;
@@ -503,6 +505,7 @@ export default function PotentialCard(props: PotentialCardProps) {
   const {
     potential: p,
     storeHeaders,
+    columnChoices,
     draft,
     sheetLink,
     onStatus,
@@ -515,7 +518,8 @@ export default function PotentialCard(props: PotentialCardProps) {
   const [tab, setTab] = useState<Tab>("study");
 
   const copyRow = async () => {
-    if (await copyText(storeRowTsv(p, storeHeaders))) onCopied("Store row copied. Paste it into the store sheet");
+    if (await copyText(storeRowTsv(p, storeHeaders, columnChoices)))
+      onCopied("Store row copied. Paste it into the store sheet");
     else onCopied("Couldn't copy. Your browser blocked the clipboard");
   };
   // The draft as a row of the Potentials tab, in the tab's column order once it's been read

@@ -155,14 +155,71 @@ export const normalizeHeader = (h: string) =>
  */
 export const isSheetError = (text: string) => /^#(?:N\/A|[A-Z0-9_/]+[!?])$/i.test(text.trim());
 
+/** What each field is called in the Columns menu, in the order shown there; Store Name is the one a sheet needs. */
+export const STORE_FIELDS: Array<{ field: StoreField; label: string }> = [
+  { field: "name", label: "Store Name" },
+  { field: "city", label: "City" },
+  { field: "dsCode", label: "DS Code" },
+  { field: "region", label: "Region" },
+  { field: "live", label: "Live / Not Live" },
+  { field: "paid", label: "Paid / Not Paid" },
+  { field: "startDate", label: "Contract Start Date" },
+  { field: "duration", label: "Contract Duration" },
+  { field: "endDate", label: "Contract End Date" },
+  { field: "rentAnnual", label: "Annual Rent (without VAT)" },
+  { field: "rentSqm", label: "Rent per m²" },
+  { field: "size", label: "Area (m²)" },
+  { field: "serviceFees", label: "Service Fees" },
+  { field: "lat", label: "Latitude" },
+  { field: "lng", label: "Longitude" },
+  { field: "opd", label: "OPD (orders per day)" },
+  { field: "opdAsOf", label: "OPD As Of" },
+  { field: "contractNo", label: "Contract No" },
+  { field: "contractStatus", label: "Contract Status" },
+  { field: "nextPayment", label: "Next Payment" },
+  { field: "contractTotal", label: "Contract Total Value" },
+];
+
 /**
- * The column each field is read from. When several headers match the same field (a sheet with both "City" and
- * "Location", say), the first one is used unless it has no data at all and another one does.
+ * Columns chosen by hand for a sheet, for headers the app doesn't recognise: per field, the header to read it from
+ * (matched by its text, so the column can move), or null for "not in this sheet". Fields not listed are found by
+ * their header text as usual.
  */
-function mapColumns(headers: string[], rows: string[][] = []): Record<StoreField, number> {
+export type ColumnChoices = Partial<Record<StoreField, string | null>>;
+
+const sameHeader = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** The chosen headers that the sheet no longer has (renamed or deleted); those fields are matched as usual. */
+export function missingChoices(headers: string[], choices: ColumnChoices = {}): StoreField[] {
+  return (Object.entries(choices) as [StoreField, string | null][])
+    .filter(([, header]) => header !== null && !headers.some((h) => sameHeader(h, header)))
+    .map(([field]) => field);
+}
+
+/**
+ * The column each field is read from: the one chosen for it, else found by its header text. When several headers
+ * match the same field (a sheet with both "City" and "Location", say), the first one is used unless it has no data
+ * at all and another one does.
+ */
+export function mapColumns(
+  headers: string[],
+  rows: string[][] = [],
+  choices: ColumnChoices = {},
+): Record<StoreField, number> {
   const words = headers.map((h) => ` ${normalizeHeader(h)} `);
   const claimed = new Set<number>();
   const result = {} as Record<StoreField, number>;
+  // Chosen columns first, so matching by header text doesn't give them to another field
+  for (const [field, header] of Object.entries(choices) as [StoreField, string | null][]) {
+    if (header === null) {
+      result[field] = -1;
+      continue;
+    }
+    const i = headers.findIndex((h, k) => !claimed.has(k) && sameHeader(h, header));
+    if (i === -1) continue;
+    result[field] = i;
+    claimed.add(i);
+  }
   const hasData = (i: number) =>
     rows.some((r) => {
       const v = (r[i] ?? "").trim();
@@ -170,6 +227,7 @@ function mapColumns(headers: string[], rows: string[][] = []): Record<StoreField
     });
 
   for (const { field, phrases, exclude = [] } of COLUMN_PATTERNS) {
+    if (field in result) continue;
     // Every matching column, by phrase (the likelier header first), then from the left
     const candidates: number[] = [];
     for (const phrase of phrases)
@@ -185,8 +243,8 @@ function mapColumns(headers: string[], rows: string[][] = []): Record<StoreField
 }
 
 /** The store field each header is read into (null for columns the app doesn't read), matched as on import. */
-export function storeColumnFields(headers: string[]): (StoreField | null)[] {
-  const col = mapColumns(headers);
+export function storeColumnFields(headers: string[], choices: ColumnChoices = {}): (StoreField | null)[] {
+  const col = mapColumns(headers, [], choices);
   const fieldAt = new Map(Object.entries(col).map(([field, idx]) => [idx, field as StoreField]));
   return headers.map((_, i) => fieldAt.get(i) ?? null);
 }
@@ -275,8 +333,8 @@ function tidyDate(text: string): string {
 }
 
 /** Turns a header row plus data rows (from a CSV file or a Google Sheet) into stores. */
-export function rowsToStores(headers: string[], rows: string[][]): Store[] {
-  const col = mapColumns(headers, rows);
+export function rowsToStores(headers: string[], rows: string[][], choices: ColumnChoices = {}): Store[] {
+  const col = mapColumns(headers, rows, choices);
   if (col.name === -1) {
     const found = headers.filter((h) => h.trim()).join(", ") || "none";
     throw new Error(`Couldn't find a "Store Name" column in the header row (columns found: ${found}).`);
