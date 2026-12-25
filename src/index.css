@@ -4479,3 +4479,16 @@ a.pc-action {
     width: auto;
   }
 }
+
+/* Renewals tab: the renewal dates as a calendar file */
+.calendar-export {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.calendar-export-note {
+  font-size: 11px;
+  color: var(--token-color-text-secondary);
+}

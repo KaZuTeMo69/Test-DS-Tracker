@@ -1,0 +1,129 @@
+import { Store } from "../types";
+import { formatDate, RenewalDays, today } from "./contract";
+import { fmtN } from "./format";
+import { storeRenewal } from "./renewal";
+
+/**
+ * The renewals as a calendar file (iCalendar, .ics) to import into Google Calendar, Outlook or Apple Calendar: per
+ * store with an end date, an all-day "Start renewal" on the day its renewal window opens (with reminders when
+ * "Renew soon" starts and on the day) and a "Contract ends" on its end date. Dates already past are left out.
+ * Each event's UID stays the same from one export to the next, so importing a newer file updates the events
+ * instead of adding them twice.
+ */
+
+const pad = (n: number) => String(n).padStart(2, "0");
+const icsDate = (d: Date) => `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}`;
+const nextDay = (d: Date) => new Date(d.getTime() + 86_400_000);
+
+/** Text in a calendar field: backslashes, semicolons, commas and line breaks escaped. */
+export const icsText = (s: string) =>
+  s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+
+/** A line folded at 75 bytes, as the format asks (continuation lines start with a space). */
+export function foldLine(line: string): string {
+  const bytes = new TextEncoder();
+  const parts: string[] = [];
+  let current = "";
+  for (const ch of line) {
+    const limit = parts.length ? 74 : 75; // a continuation line's leading space counts
+    if (bytes.encode(current + ch).length > limit) {
+      parts.push(current);
+      current = ch;
+    } else current += ch;
+  }
+  parts.push(current);
+  return parts.join("\r\n ");
+}
+
+const slug = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "") || "store";
+
+interface CalendarEvent {
+  uid: string;
+  date: Date;
+  summary: string;
+  description: string;
+  alarmsDaysBefore: number[]; // 0 = on the day
+}
+
+function storeDetails(s: Store, end: Date): string {
+  return [
+    `${s.name}${s.dsCode ? ` (${s.dsCode})` : ""} · ${s.city || "No city"}`,
+    s.contractNo ? `Contract ${s.contractNo}` : "",
+    `Contract ends ${formatDate(end)}`,
+    s.contractDuration ? `Term: ${s.contractDuration}` : "",
+    s.rentSARAnnual !== null ? `Annual rent: SAR ${fmtN(s.rentSARAnnual)} (without VAT)` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+export function renewalEvents(stores: Store[], days: RenewalDays, on: Date = today()): CalendarEvent[] {
+  const events: CalendarEvent[] = [];
+  for (const s of stores) {
+    const r = storeRenewal(s, days);
+    if (!r.endDate || !r.renewalStart) continue;
+    const id = slug(s.dsCode || s.name);
+    const details = storeDetails(s, r.endDate);
+    if (r.renewalStart >= on)
+      events.push({
+        uid: `${id}-renewal@ds-tracker`,
+        date: r.renewalStart,
+        summary: `Start renewal: ${s.name}${s.dsCode ? ` (${s.dsCode})` : ""}`,
+        description: `${details}\nRenewal starts ${days.leadDays} days before the contract ends.`,
+        alarmsDaysBefore: days.warningDays > 0 ? [days.warningDays, 0] : [0],
+      });
+    if (r.endDate >= on)
+      events.push({
+        uid: `${id}-end@ds-tracker`,
+        date: r.endDate,
+        summary: `Contract ends: ${s.name}${s.dsCode ? ` (${s.dsCode})` : ""}`,
+        description: details,
+        alarmsDaysBefore: [0],
+      });
+  }
+  return events.sort((a, b) => a.date.getTime() - b.date.getTime());
+}
+
+/** The calendar file's text (CRLF line ends), and how many events it holds. */
+export function renewalCalendar(
+  stores: Store[],
+  days: RenewalDays,
+  on: Date = today(),
+  stamp: Date = new Date(),
+): { text: string; count: number } {
+  const events = renewalEvents(stores, days, on);
+  const dtstamp = stamp
+    .toISOString()
+    .replace(/[-:]/g, "")
+    .replace(/\.\d{3}/, "");
+  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//DS Tracker//Renewals//EN", "CALSCALE:GREGORIAN"];
+  lines.push("METHOD:PUBLISH", "X-WR-CALNAME:Store renewals");
+  for (const e of events) {
+    lines.push(
+      "BEGIN:VEVENT",
+      `UID:${e.uid}`,
+      `DTSTAMP:${dtstamp}`,
+      `DTSTART;VALUE=DATE:${icsDate(e.date)}`,
+      `DTEND;VALUE=DATE:${icsDate(nextDay(e.date))}`,
+      `SUMMARY:${icsText(e.summary)}`,
+      `DESCRIPTION:${icsText(e.description)}`,
+      "TRANSP:TRANSPARENT",
+    );
+    for (const d of e.alarmsDaysBefore)
+      lines.push(
+        "BEGIN:VALARM",
+        "ACTION:DISPLAY",
+        `DESCRIPTION:${icsText(e.summary)}`,
+        // All-day events start at midnight: 9 in the morning on the day, or that many days before
+        `TRIGGER:${d === 0 ? "PT9H" : `-P${d}D`}`,
+        "END:VALARM",
+      );
+    lines.push("END:VEVENT");
+  }
+  lines.push("END:VCALENDAR");
+  return { text: lines.map(foldLine).join("\r\n") + "\r\n", count: events.length };
+}
