@@ -4492,3 +4492,24 @@ a.pc-action {
   font-size: 11px;
   color: var(--token-color-text-secondary);
 }
+
+/* Settings → Backup */
+.backup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.backup-pending {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid #fbbf24;
+  border-radius: 10px;
+  background: rgba(251, 191, 36, 0.06);
+}
+
+.backup-error {
+  color: #f87171;
+}
