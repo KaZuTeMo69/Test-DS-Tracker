@@ -56,6 +56,13 @@ describe("the Columns menu's sheet", () => {
     expect(data.current.stores.map((s) => s.name)).toEqual(["العليا"]);
   });
 
+  it("is there when the linked sheet's own Store Name column is renamed", async () => {
+    localStorage.setItem("dst.sheetId", "NEW");
+    const data = await open();
+    expect(data.current.syncError).toContain("Store Name");
+    expect(data.current.sheetTable?.headers).toEqual(NEW.headers);
+  });
+
   it("goes back to the linked sheet when the window is opened again, and to none without one", async () => {
     const data = await open();
     await act(async () => void (await data.current.importSheet(link("NEW"))));

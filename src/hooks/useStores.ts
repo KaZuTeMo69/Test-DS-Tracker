@@ -99,7 +99,8 @@ export function useStores(notify: (msg: string) => void) {
       try {
         const table = await fetchSheetTable(id, SHEET_TAB);
         if (seq !== loadSeqRef.current) return false;
-        if (mode === "import") setNewTable({ id, ...table });
+        // Before its columns are matched, so the menu has it when they can't be
+        (mode === "import" ? setNewTable : setLinkedTable)({ id, ...table });
         const data = rowsToStores(table.headers, table.rows, loadColumnChoices(id));
 
         if (data.length === 0) {
