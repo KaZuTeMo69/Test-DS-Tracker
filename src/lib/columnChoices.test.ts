@@ -32,6 +32,20 @@ describe("columns chosen by hand", () => {
     expect(s.endDate).toBe("28 Feb 2027");
   });
 
+  it("keeps stores with Arabic names, and still skips a header row repeated in the data", () => {
+    const rows = [
+      ["العليا", "Riyadh"],
+      ["الملقا", "Riyadh"],
+      ["الفرع", "المدينة"],
+      ["Olaya", "Riyadh"],
+    ];
+    const stores = rowsToStores(["الفرع", "City"], rows, { name: "الفرع" });
+    expect(stores.map((s) => s.name)).toEqual(["العليا", "الملقا", "Olaya"]);
+    // A header in two languages: the Latin part alone doesn't make a name the header
+    const mixed = rowsToStores(["اسم Store Name"], [["متجر Store Name"], ["اسم  store-name"]]);
+    expect(mixed.map((s) => s.name)).toEqual(["متجر Store Name"]);
+  });
+
   it("goes by the header, not the position, so columns can move; case and spaces don't matter", () => {
     const moved = ["X", "Y", "Term", " opening ", "Yearly Lease", "الفرع"];
     const col = mapColumns(moved, [], { name: "الفرع", startDate: "Opening", lat: "Y", lng: "X" });

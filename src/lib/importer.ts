@@ -4,13 +4,10 @@ import { checkLocation } from "./location";
 import { rentFigures, serviceFeesAnnual } from "./rent";
 
 /**
- * Reads a number from a cell such as "273,500", "SAR 1.5M", "273K" or "450 m2".
- * Returns null for blank or non-numeric cells so missing data stays visible as missing.
- * Set multipliers to false for fields where K/M/B can't mean thousand/million/billion (area, coordinates).
- */
-/**
  * A number from a cell: "1,200", "SAR 450,000", "85 m²", "1.5M" (K/M/B when they stand alone), and Arabic-Indic
- * digits with the Arabic thousands and decimal separators ("٢٠٠٬٠٠٠"). Null when there's no number in it.
+ * digits with the Arabic thousands and decimal separators ("٢٠٠٬٠٠٠"). Null when there's no number in it, so
+ * missing data stays visible as missing. Set multipliers to false for fields where K/M/B can't mean
+ * thousand/million/billion (area, coordinates).
  */
 export function parseNum(val: unknown, multipliers = true): number | null {
   if (val === null || val === undefined) return null;
@@ -147,6 +144,14 @@ export const normalizeHeader = (h: string) =>
   h
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
+// Text in any language without its case, punctuation and extra spaces. (normalizeHeader keeps Latin letters only,
+// which would make every Arabic name look the same)
+const plainText = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, " ")
     .trim();
 
 /**
@@ -339,7 +344,7 @@ export function rowsToStores(headers: string[], rows: string[][], choices: Colum
     const found = headers.filter((h) => h.trim()).join(", ") || "none";
     throw new Error(`Couldn't find a "Store Name" column in the header row (columns found: ${found}).`);
   }
-  const nameHeader = normalizeHeader(headers[col.name]);
+  const nameHeader = plainText(headers[col.name]);
 
   const stores: Store[] = [];
   for (const cells of rows) {
@@ -353,7 +358,7 @@ export function rowsToStores(headers: string[], rows: string[][], choices: Colum
     };
     const name = get(col.name);
     // Skip blank rows and header rows repeated further down the data
-    if (!name || normalizeHeader(name) === nameHeader) continue;
+    if (!name || plainText(name) === nameHeader) continue;
 
     stores.push(
       buildStore(stores.length + 1, {
