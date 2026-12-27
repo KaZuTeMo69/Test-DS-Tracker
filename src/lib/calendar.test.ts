@@ -34,6 +34,31 @@ describe("renewal events", () => {
   });
 });
 
+describe("event ids", () => {
+  const list = (rows: string[]) =>
+    parseCSVData(["Store Name,City,DS Code,Contract Duration,Contract Start Date", ...rows].join("\n"));
+  const uids = (rows: string[]) => renewalEvents(list(rows), days, on).map((e) => e.uid);
+
+  it("differ for Arabic names, repeated names and repeated codes", () => {
+    const ids = uids([
+      "العليا,Riyadh,,2,2026-06-01",
+      "الملقا,Riyadh,,2,2026-06-01",
+      "Shop,Riyadh,,2,2026-06-01",
+      "Shop,Jeddah,,2,2026-06-01",
+      "Shop,Jeddah,,2,2026-06-01",
+      "A,Riyadh,DS-9,2,2026-06-01",
+      "B,Riyadh,DS-9,2,2026-06-01",
+    ]);
+    expect(ids).toHaveLength(14);
+    expect(new Set(ids).size).toBe(14);
+  });
+
+  it("don't depend on the order of the stores", () => {
+    const rows = ["العليا,Riyadh,,2,2026-06-01", "Shop,Riyadh,,2,2026-06-01", "Shop,Jeddah,,2,2026-06-01"];
+    expect(uids(rows).sort()).toEqual(uids([...rows].reverse()).sort());
+  });
+});
+
 describe("the calendar file", () => {
   const { text, count } = renewalCalendar(stores, days, on, stamp);
 
