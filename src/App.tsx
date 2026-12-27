@@ -551,11 +551,11 @@ export default function App() {
     if (!keyState.current.busy) setFocusMode(true);
   }, []);
   const toggleSearch = useCallback(() => setSearchOpen((open) => !open), []);
-  const { clearError } = data;
+  const { startImport } = data;
   const openUpload = useCallback(() => {
-    clearError();
+    startImport();
     setIsUploadModalOpen(true);
-  }, [clearError]);
+  }, [startImport]);
   const openSettings = useCallback(() => setIsSettingsOpen(true), []);
 
   const railBadges = useMemo(

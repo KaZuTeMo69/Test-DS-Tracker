@@ -13,6 +13,12 @@ const SHEET_TAB = "All Countries";
 // the Sync Sheet button, or the 5-minute auto-refresh
 type SheetLoad = "import" | "restore" | "manual" | "auto";
 
+interface SheetTable {
+  id: string;
+  headers: string[];
+  rows: string[][];
+}
+
 const syncTime = () => new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
 /**
@@ -69,8 +75,11 @@ export function useStores(notify: (msg: string) => void) {
   const syncFailedRef = useRef(false);
   // The sheet each successful load came from, and how many there have been: the Potentials tab is read after each
   const [sheetSync, setSheetSync] = useState<{ id: string; count: number }>({ id: "", count: 0 });
-  // The last sheet read from Google, even when its columns couldn't be matched, for the Columns menu
-  const [sheetTable, setSheetTable] = useState<{ id: string; headers: string[]; rows: string[][] } | null>(null);
+  // For the Columns menu: the linked sheet as last read, and a new sheet that isn't linked yet (its columns couldn't
+  // be matched). They're kept apart, so a refresh of the linked one doesn't take the new one's place in the menu
+  const [linkedTable, setLinkedTable] = useState<SheetTable | null>(null);
+  const [newTable, setNewTable] = useState<SheetTable | null>(null);
+  const sheetTable = newTable ?? linkedTable;
   // The linked sheet's chosen columns, for copying a row in its order
   const [columnChoices, setColumnChoices] = useState<ColumnChoices>(() => loadColumnChoices(sheetId));
   useEffect(() => setColumnChoices(loadColumnChoices(sheetId)), [sheetId]);
@@ -90,7 +99,7 @@ export function useStores(notify: (msg: string) => void) {
       try {
         const table = await fetchSheetTable(id, SHEET_TAB);
         if (seq !== loadSeqRef.current) return false;
-        setSheetTable({ id, ...table });
+        if (mode === "import") setNewTable({ id, ...table });
         const data = rowsToStores(table.headers, table.rows, loadColumnChoices(id));
 
         if (data.length === 0) {
@@ -99,6 +108,8 @@ export function useStores(notify: (msg: string) => void) {
 
         setBaseStores(assignStableIds(data, storeIdsRef.current));
         setStoreHeaders(table.headers);
+        setLinkedTable({ id, ...table });
+        if (mode === "import") setNewTable(null);
         setSheetSync((s) => ({ id, count: s.count + 1 }));
         setFileName(null);
         setLastSync(syncTime());
@@ -158,6 +169,17 @@ export function useStores(notify: (msg: string) => void) {
     syncFailedRef.current = false;
     setLastSync("");
     setSheetSync((s) => ({ id: "", count: s.count }));
+    setLinkedTable(null);
+    setNewTable(null);
+  };
+
+  // Loads a sheet from the Import window. Only remembered (and auto-refreshed) once it has loaded successfully
+  const linkSheet = async (id: string): Promise<boolean> => {
+    setError(null);
+    if (!(await loadDataFromSheet(id, "import"))) return false;
+    setSheetId(id);
+    saveSheetId(id);
+    return true;
   };
 
   /** Loads a Google Sheet from its link; true once it has loaded (and is then remembered and kept in sync). */
@@ -167,15 +189,8 @@ export function useStores(notify: (msg: string) => void) {
       setError("Invalid Google Sheets URL. Please copy the full URL from your browser address bar.");
       return false;
     }
-    const id = m[1];
-    setError(null);
-    // Only remember (and auto-refresh) the sheet once it has loaded successfully
-    if (await loadDataFromSheet(id, "import")) {
-      setSheetId(id);
-      saveSheetId(id);
-      return true;
-    }
-    return false;
+    setNewTable(null);
+    return linkSheet(m[1]);
   };
 
   const syncSheet = () => {
@@ -183,24 +198,15 @@ export function useStores(notify: (msg: string) => void) {
   };
 
   /**
-   * Saves the columns chosen for the sheet last read and reads it again with them: the linked sheet syncs, and a
-   * new sheet whose columns weren't found is linked once it loads. True once it has loaded.
+   * Saves the columns chosen for the sheet in the menu and reads it again with them; a new sheet whose columns
+   * weren't found is linked once it loads. True once it has loaded.
    */
   const applyColumnChoices = async (choices: ColumnChoices): Promise<boolean> => {
     if (!sheetTable) return false;
     const id = sheetTable.id;
     saveColumnChoices(id, choices);
-    setError(null);
-    if (id === sheetId) {
-      setColumnChoices(loadColumnChoices(id));
-      return loadDataFromSheet(id, "manual");
-    }
-    if (await loadDataFromSheet(id, "import")) {
-      setSheetId(id);
-      saveSheetId(id);
-      return true;
-    }
-    return false;
+    if (id === sheetId) setColumnChoices(loadColumnChoices(id));
+    return linkSheet(id);
   };
 
   const importStores = (importedStores: Store[], sourceName: string, headers: string[] | null = null) => {
@@ -224,10 +230,14 @@ export function useStores(notify: (msg: string) => void) {
     notify("Reset to sample data. The saved sheet link is cleared");
   };
 
-  const stores = baseStores;
+  // The Import window opening: nothing left over from the last time
+  const startImport = useCallback(() => {
+    setError(null);
+    setNewTable(null);
+  }, []);
 
   return {
-    stores,
+    stores: baseStores,
     // Where the data comes from and whether it's current
     sheetId,
     fileName,
@@ -240,7 +250,7 @@ export function useStores(notify: (msg: string) => void) {
     isLoading,
     loadingMsg,
     error,
-    clearError: () => setError(null),
+    startImport,
     // Actions
     importSheet,
     syncSheet,
@@ -250,7 +260,7 @@ export function useStores(notify: (msg: string) => void) {
     storeHeaders,
     // The sheet of the last successful load ("" once none is linked) and a count of loads, for the Potentials tab
     sheetSync,
-    // The Columns menu: the sheet last read (headers and rows), its saved choices, and choosing them
+    // The Columns menu: the sheet shown in it (headers and rows), its saved choices, and choosing them
     sheetTable,
     sheetTableChoices: sheetTable ? loadColumnChoices(sheetTable.id) : {},
     applyColumnChoices,
