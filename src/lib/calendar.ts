@@ -19,20 +19,26 @@ const nextDay = (d: Date) => new Date(d.getTime() + 86_400_000);
 export const icsText = (s: string) =>
   s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
 
+// The bytes a character takes in UTF-8
+const byteLength = (ch: string) => {
+  const c = ch.codePointAt(0)!;
+  return c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
+};
+
 /** A line folded at 75 bytes, as the format asks (continuation lines start with a space). */
 export function foldLine(line: string): string {
-  const bytes = new TextEncoder();
-  const parts: string[] = [];
-  let current = "";
+  let out = "";
+  let used = 0;
   for (const ch of line) {
-    const limit = parts.length ? 74 : 75; // a continuation line's leading space counts
-    if (bytes.encode(current + ch).length > limit) {
-      parts.push(current);
-      current = ch;
-    } else current += ch;
+    const size = byteLength(ch);
+    if (used + size > 75) {
+      out += "\r\n ";
+      used = 1; // the leading space counts
+    }
+    out += ch;
+    used += size;
   }
-  parts.push(current);
-  return parts.join("\r\n ");
+  return out;
 }
 
 const slug = (s: string) =>
