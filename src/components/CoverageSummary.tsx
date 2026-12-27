@@ -1,4 +1,5 @@
 import { ReactNode } from "react";
+import { plural } from "../lib/format";
 import { ChevronRight } from "lucide-react";
 import { CoverageFilter } from "../types";
 import { COVERAGE_TAG } from "../constants";
@@ -12,8 +13,6 @@ interface CoverageSummaryProps {
   onSelectZone: (layerId: string, zoneId: string) => void;
   onOpenLayers: () => void;
 }
-
-const plural = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
 const formatArea = (km2: number) => (km2 < 10 ? `${km2.toFixed(2)} km²` : `${Math.round(km2).toLocaleString()} km²`);
 
@@ -168,7 +167,7 @@ export default function CoverageSummary({
               <Tile
                 label="White space"
                 value={formatArea(coverage.whiteSpaceKm2)}
-                note={`in ${plural(whiteSpaceZones.length, "zone", "zones")}`}
+                note={`in ${plural(whiteSpaceZones.length, "zone")}`}
               />
               <StoresRow
                 count={coverage.inWhiteSpace.length}
@@ -184,12 +183,12 @@ export default function CoverageSummary({
           <ZoneList
             title="Zones with 2 or more stores"
             zones={overlapping}
-            detail={(hit) => plural(storesIn(hit), "store", "stores")}
+            detail={(hit) => plural(storesIn(hit), "store")}
             onSelect={onSelectZone}
           />
 
           <div className="text-[11px] text-gray-400 leading-relaxed coverage-note">
-            Checks all {plural(storeCount, "store", "stores")}, live or not, against the layers shown on the map.
+            Checks all {plural(storeCount, "store")}, live or not, against the layers shown on the map.
             {coverage.unchecked.length > 0 &&
               ` ${plural(coverage.unchecked.length, "store has", "stores have")} no location and ${coverage.unchecked.length === 1 ? "wasn't" : "weren't"} checked.`}
           </div>

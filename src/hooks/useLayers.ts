@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LayerKind, PolygonRings, Zone, ZoneLayer } from "../types";
+import { plural } from "../lib/format";
 import { parseKmlBytes, zoneFileProblem } from "../lib/kml";
 import { clearLayers, deleteLayer, loadLayers, saveLayer } from "../lib/layerStore";
 import { DEFAULT_OPACITY, LAYER_KIND_LABEL, looksLikeWhiteSpace, newId, nextLayerColor } from "../lib/layers";
-
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /**
  * The map layers (coverage zones and white space) and the changes made to them. Every change is saved to the

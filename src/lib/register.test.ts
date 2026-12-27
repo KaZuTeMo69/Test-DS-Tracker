@@ -3,7 +3,7 @@ import { Store } from "../types";
 import { isSheetError, parseCSVData, rowsToStores } from "./importer";
 import { cellText } from "./sheets";
 import { dataQuality, datesMismatch, storeIssues, totalMismatch } from "./checks";
-import { paymentCounts, paymentInfo } from "./payments";
+import { paymentInfo } from "./payments";
 
 // The store sheet's contract register columns (filled by lookup formulas), with the headers as they are
 const HEADERS = [
@@ -226,7 +226,9 @@ describe("payments", () => {
     const stores = ["15 Jan 2026", "01 Jan 2026", "05 Jan 2026", "01 Jun 2026", ""].map((d, i) =>
       store({ id: i, nextPayment: d }),
     );
-    expect(paymentCounts(stores, on)).toEqual({ due: 1, overdue: 2 });
+    const statuses = stores.map((s) => paymentInfo(s, on).status);
+    expect(statuses.filter((s) => s === "due")).toHaveLength(1);
+    expect(statuses.filter((s) => s === "overdue")).toHaveLength(2);
   });
 
   it("an unreadable next payment date is in Data Quality", () => {

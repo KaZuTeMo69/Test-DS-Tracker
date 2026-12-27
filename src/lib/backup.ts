@@ -1,9 +1,10 @@
 import { ZoneLayer } from "../types";
 import { loadLayers, replaceLayers } from "./layerStore";
 import { toLayer } from "./layers";
-import { KeyValueStore, POTENTIALS_KEY } from "./potentialRepository";
+import { POTENTIALS_KEY } from "./potentialRepository";
 import { toPotential } from "./potentials";
 import { toSettings } from "./settings";
+import { browserStorage, KeyValueStore } from "./storage";
 import { APP_VERSION } from "./version";
 
 /**
@@ -55,14 +56,6 @@ interface LayerStore {
 }
 
 const browserLayers: LayerStore = { load: loadLayers, replace: replaceLayers };
-
-function browserStorage(): KeyValueStore | null {
-  try {
-    return typeof localStorage === "undefined" ? null : localStorage;
-  } catch {
-    return null;
-  }
-}
 
 /** The backup of this browser. Layers that can't be read (the browser's database blocked) are left out as null. */
 export async function collectBackup(

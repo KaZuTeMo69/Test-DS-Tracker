@@ -1,3 +1,4 @@
+import { browserStorage, KeyValueStore } from "./storage";
 import { manualStoresToPotentials, Potential, toPotential } from "./potentials";
 
 /**
@@ -11,24 +12,8 @@ export interface PotentialRepository {
   remove(id: string): void;
 }
 
-/** The bits of localStorage used here, so tests can pass a stand-in. */
-export interface KeyValueStore {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-  removeItem(key: string): void;
-}
-
 export const POTENTIALS_KEY = "dst.potentials";
 export const OLD_MANUAL_STORES_KEY = "dst.manualStores";
-
-// localStorage can be missing or throw (private browsing, blocked site data); then nothing is kept after the visit
-function browserStorage(): KeyValueStore | null {
-  try {
-    return typeof localStorage === "undefined" ? null : localStorage;
-  } catch {
-    return null;
-  }
-}
 
 function readList(store: KeyValueStore | null): Potential[] {
   let raw: unknown = [];

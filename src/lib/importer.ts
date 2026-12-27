@@ -192,7 +192,8 @@ export const STORE_FIELDS: Array<{ field: StoreField; label: string }> = [
  */
 export type ColumnChoices = Partial<Record<StoreField, string | null>>;
 
-const sameHeader = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+/** Whether two headers are the same, whatever their case and outer spaces. */
+export const sameHeader = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** The chosen headers that the sheet no longer has (renamed or deleted); those fields are matched as usual. */
 export function missingChoices(headers: string[], choices: ColumnChoices = {}): StoreField[] {

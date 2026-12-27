@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { ChevronDown, Columns3, Loader2, RefreshCw } from "lucide-react";
-import { ColumnChoices, mapColumns, missingChoices, STORE_FIELDS, StoreField } from "../lib/importer";
+import { ColumnChoices, mapColumns, missingChoices, sameHeader, STORE_FIELDS, StoreField } from "../lib/importer";
 
 interface ColumnsEditorProps {
   headers: string[];
@@ -16,8 +16,6 @@ export function columnLetter(i: number): string {
   for (let n = i + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s;
   return s;
 }
-
-const sameHeader = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 // The first filled cell of a column, to check the right one is chosen
 function sample(rows: string[][], i: number): string {

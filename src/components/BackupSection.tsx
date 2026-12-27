@@ -2,10 +2,9 @@ import { ChangeEvent, useRef, useState } from "react";
 import { Download, Upload } from "lucide-react";
 import { Backup, BackupSummary, backupFileName, collectBackup, readBackup, restoreBackup } from "../lib/backup";
 import { formatDate } from "../lib/contract";
+import { plural } from "../lib/format";
 import { download } from "../lib/download";
 import ConfirmButton from "./ConfirmButton";
-
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 function describe(s: BackupSummary): string {
   const parts = [

@@ -22,3 +22,6 @@ export function fmtN(n: number): string {
 export function fmtR(n: number | null): string {
   return n === null ? "—" : fmtN(n);
 }
+
+/** "1 zone", "1,200 zones"; `many` when it isn't just an s ("2 cities"). */
+export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
