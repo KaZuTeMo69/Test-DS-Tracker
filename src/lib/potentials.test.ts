@@ -22,12 +22,12 @@ import {
   number,
 } from "./potentials";
 import {
-  KeyValueStore,
   localPotentialRepository,
   migrateManualStores,
   OLD_MANUAL_STORES_KEY,
   POTENTIALS_KEY,
 } from "./potentialRepository";
+import { KeyValueStore } from "./storage";
 import { cityRentMedians, compareToMedian, medianFor } from "./rentStats";
 import { STORE_SHEET_HEADERS } from "./csvExport";
 

@@ -19,20 +19,26 @@ const nextDay = (d: Date) => new Date(d.getTime() + 86_400_000);
 export const icsText = (s: string) =>
   s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
 
+// The bytes a character takes in UTF-8
+const byteLength = (ch: string) => {
+  const c = ch.codePointAt(0)!;
+  return c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
+};
+
 /** A line folded at 75 bytes, as the format asks (continuation lines start with a space). */
 export function foldLine(line: string): string {
-  const bytes = new TextEncoder();
-  const parts: string[] = [];
-  let current = "";
+  let out = "";
+  let used = 0;
   for (const ch of line) {
-    const limit = parts.length ? 74 : 75; // a continuation line's leading space counts
-    if (bytes.encode(current + ch).length > limit) {
-      parts.push(current);
-      current = ch;
-    } else current += ch;
+    const size = byteLength(ch);
+    if (used + size > 75) {
+      out += "\r\n ";
+      used = 1; // the leading space counts
+    }
+    out += ch;
+    used += size;
   }
-  parts.push(current);
-  return parts.join("\r\n ");
+  return out;
 }
 
 const slug = (s: string) =>
@@ -40,6 +46,37 @@ const slug = (s: string) =>
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "") || "store";
+
+// A short fingerprint of a text (FNV-1a), the same every time
+function fingerprint(s: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(36);
+}
+
+/**
+ * An id per store that no other store in the list has: its DS code, else its name. A fingerprint is added when that
+ * isn't enough: other letters than Latin (which an id can't hold), or a code or name used by several stores.
+ */
+function storeIds(stores: Store[]): Map<Store, string> {
+  const baseOf = (s: Store) => {
+    const label = s.dsCode || s.name;
+    return /[^\p{ASCII}]/u.test(label) ? `${slug(label)}-${fingerprint(label)}` : slug(label);
+  };
+  const uses = new Map<string, number>();
+  for (const s of stores) uses.set(baseOf(s), (uses.get(baseOf(s)) ?? 0) + 1);
+  const taken = new Map<string, number>();
+  const ids = new Map<Store, string>();
+  for (const s of stores) {
+    const base = baseOf(s);
+    const id = uses.get(base)! > 1 ? `${base}-${fingerprint(`${s.name}|${s.city}|${s.contractNo ?? ""}`)}` : base;
+    // Alike in all of that: numbered
+    const n = (taken.get(id) ?? 0) + 1;
+    taken.set(id, n);
+    ids.set(s, n > 1 ? `${id}-${n}` : id);
+  }
+  return ids;
+}
 
 interface CalendarEvent {
   uid: string;
@@ -63,10 +100,11 @@ function storeDetails(s: Store, end: Date): string {
 
 export function renewalEvents(stores: Store[], days: RenewalDays, on: Date = today()): CalendarEvent[] {
   const events: CalendarEvent[] = [];
+  const ids = storeIds(stores);
   for (const s of stores) {
     const r = storeRenewal(s, days);
     if (!r.endDate || !r.renewalStart) continue;
-    const id = slug(s.dsCode || s.name);
+    const id = ids.get(s)!;
     const details = storeDetails(s, r.endDate);
     if (r.renewalStart >= on)
       events.push({

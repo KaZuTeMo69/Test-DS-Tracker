@@ -55,9 +55,6 @@ export interface Nearby {
 // Road distances to the nearest stores, per point and set of stores, for as long as the page is open
 const legsCache = createCache<Fallback<RoadLeg[]>>();
 
-/** For tests: forget remembered road distances. */
-export const clearRoadCache = () => legsCache.clear();
-
 /**
  * Sorted by drive time (free-flow, no traffic), then road distance; stores with no road answer go last, and the
  * straight-line distance breaks ties.

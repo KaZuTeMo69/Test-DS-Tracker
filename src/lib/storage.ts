@@ -7,6 +7,22 @@ const PANEL_OPEN_KEY = "dst.panelOpen";
 const ORS_KEY = "dst.orsKey";
 const BASE_MAP_KEY = "dst.baseMap";
 
+/** The bits of localStorage the app uses, so tests can pass a stand-in. */
+export interface KeyValueStore {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+/** This browser's localStorage, or null when it can't be used (private browsing, blocked site data). */
+export function browserStorage(): KeyValueStore | null {
+  try {
+    return typeof localStorage === "undefined" ? null : localStorage;
+  } catch {
+    return null;
+  }
+}
+
 // localStorage can be missing or throw (private browsing, blocked site data); the app then works without it
 function read(key: string): string | null {
   try {

@@ -2,7 +2,7 @@ import { memo, useMemo, useState } from "react";
 import { CalendarPlus } from "lucide-react";
 import { Store } from "../types";
 import { useSettings } from "../hooks/useSettings";
-import { renewalCalendar } from "../lib/calendar";
+import { renewalCalendar, renewalEvents } from "../lib/calendar";
 import { download } from "../lib/download";
 import { formatDate, pluralDays, today } from "../lib/contract";
 import { PAYMENT_WARNING_DAYS, paymentInfo, PaymentStatus } from "../lib/payments";
@@ -130,16 +130,17 @@ function PaymentsList({ stores, totalStores, selectedId, onSelectStore }: Props)
  */
 function CalendarExport({ stores }: { stores: Store[] }) {
   const { leadDays, warningDays } = useSettings();
-  const { text, count } = useMemo(
-    () => renewalCalendar(stores, { leadDays, warningDays }),
-    [stores, leadDays, warningDays],
-  );
+  const count = useMemo(() => renewalEvents(stores, { leadDays, warningDays }).length, [stores, leadDays, warningDays]);
+  const save = () => {
+    const { text } = renewalCalendar(stores, { leadDays, warningDays });
+    download(`renewals-${new Date().toISOString().slice(0, 10)}.ics`, text, "text/calendar");
+  };
   return (
     <div className="calendar-export">
       <button
         className="layer-action"
         disabled={!count}
-        onClick={() => download(`renewals-${new Date().toISOString().slice(0, 10)}.ics`, text, "text/calendar")}
+        onClick={save}
         title="A calendar file to import into Google Calendar, Outlook or Apple Calendar"
       >
         <CalendarPlus size={13} />

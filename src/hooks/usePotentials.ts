@@ -176,5 +176,3 @@ export function usePotentials(
     [list, openDrafts, draftIds, tab, sheet, add, update, replace, remove, importFile],
   );
 }
-
-export type PotentialsState = ReturnType<typeof usePotentials>;

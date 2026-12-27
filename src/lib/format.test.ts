@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fmtN, fmtR } from "./format";
+import { fmtN, fmtR, plural } from "./format";
 
 describe("fmtN", () => {
   it("shows numbers under 1,000 whole", () => {
@@ -36,5 +36,15 @@ describe("fmtR", () => {
     expect(fmtR(null)).toBe("—");
     expect(fmtR(0)).toBe("0");
     expect(fmtR(180000)).toBe("180K");
+  });
+});
+
+describe("plural", () => {
+  it("counts with the right word", () => {
+    expect([plural(1, "zone"), plural(0, "zone"), plural(2, "city", "cities")]).toEqual([
+      "1 zone",
+      "0 zones",
+      "2 cities",
+    ]);
   });
 });

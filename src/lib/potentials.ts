@@ -75,9 +75,6 @@ export function newPotentialId(taken: Set<string> | string[] = [], random = Math
   }
 }
 
-export const isPotentialStatus = (v: unknown): v is PotentialStatus =>
-  typeof v === "string" && (POTENTIAL_STATUSES as string[]).includes(v);
-
 // ── Checks ──
 
 export type PotentialErrors = Partial<Record<"name" | "city" | "location" | "dropReason" | "feasibilityLink", string>>;

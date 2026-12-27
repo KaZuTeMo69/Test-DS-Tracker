@@ -13,32 +13,17 @@ import { zoneBounds, zoneColor } from "./lib/layers";
 import { loadBaseMap, loadOrsKey, loadPanelOpen, saveBaseMap, saveOrsKey, savePanelOpen } from "./lib/storage";
 import { BaseMapChoice, BaseMapId, chooseBaseMap, toBaseMapChoice, toggleNight } from "./lib/baseMaps";
 import { LatLng } from "./lib/coords";
-import {
-  Potential,
-  POTENTIAL_COLOR,
-  PotentialDraft,
-  PotentialStatus,
-  potentialsFileName,
-  potentialsToCsv,
-  potentialsToKml,
-  withStatus,
-} from "./lib/potentials";
-import { nearestByAir } from "./lib/roads";
-import { copyText } from "./lib/clipboard";
-import {
-  potentialSheetRows,
-  potentialsTemplateCsv,
-  sheetIssueGroups,
-  spreadsheetLink,
-  TEMPLATE_FILE_NAME,
-} from "./lib/sheetPotentials";
+import { Potential, POTENTIAL_COLOR } from "./lib/potentials";
+import { sheetIssueGroups, spreadsheetLink } from "./lib/sheetPotentials";
 import { RouteInfo } from "./lib/routing";
 import { useFilters } from "./hooks/useFilters";
 import { useLayers } from "./hooks/useLayers";
-import { useIsNarrow } from "./hooks/useMediaQuery";
+import { useIsNarrow, useIsPhone } from "./hooks/useMediaQuery";
 import { RoadsContext } from "./hooks/useRoads";
 import { SettingsContext, useSettingsState } from "./hooks/useSettings";
+import { usePotentialActions } from "./hooks/usePotentialActions";
 import { usePotentials } from "./hooks/usePotentials";
+import { useSelection } from "./hooks/useSelection";
 import { useStores } from "./hooks/useStores";
 import { useToast } from "./hooks/useToast";
 import { linkedView, useUrlState } from "./hooks/useUrlState";
@@ -52,7 +37,6 @@ import LayersPanel from "./components/LayersPanel";
 import MapComponent from "./components/Map";
 import { ZoomRequest } from "./components/map/MapController";
 import { MapMode } from "./components/map/ZoneEditor";
-import { ZoneRef } from "./components/map/ZoneLayers";
 import MapLegend from "./components/MapLegend";
 import PotentialCard from "./components/PotentialCard";
 import PotentialForm from "./components/PotentialForm";
@@ -65,15 +49,11 @@ import TopBar from "./components/TopBar";
 import UploadModal from "./components/UploadModal";
 import ZoneCard from "./components/ZoneCard";
 
-// Below this width the panels are a sheet over the bottom of the map, so picking something in one closes it
-const NARROW_SCREEN = 1024;
 // The open panel's width over the left of the map on large screens (the Renewals timeline is wider); as in the CSS
 const PANEL_WIDTH = 340;
 const WIDE_PANEL_WIDTH = 640;
 // Room kept free when zooming to an area, besides the panel: a store or zone card on the right
 const CARD_ROOM = 420;
-// On a phone the card is a sheet over the bottom of the map instead, about half its height when it opens
-const PHONE_SCREEN = 768;
 // The closed panel sheet (its icons) along the bottom of the map on smaller screens
 const PANEL_BAR_ROOM = 100;
 
@@ -107,17 +87,31 @@ export default function App() {
 
   // The panels, the map and the selection
   const narrow = useIsNarrow();
+  const phone = useIsPhone();
   const [currentTab, setCurrentTab] = useState<SidebarTab>(linkedView.tab);
   // Open or closed as it was left; the first time, open on a large screen and closed on a small one
-  const [isPanelOpen, setPanelOpenState] = useState(() => loadPanelOpen() ?? window.innerWidth >= NARROW_SCREEN);
+  const [isPanelOpen, setPanelOpenState] = useState(() => loadPanelOpen() ?? !narrow);
   const setPanelOpen = useCallback((open: boolean) => {
     setPanelOpenState(open);
     savePanelOpen(open);
   }, []);
+  // On smaller screens the panels are a sheet over the bottom of the map, so picking something in one closes it
+  const closePanelIfNarrow = useCallback(() => {
+    if (narrow) setPanelOpen(false);
+  }, [narrow, setPanelOpen]);
   // Only the map: no bars, panels, cards or buttons
   const [focusMode, setFocusMode] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const {
+    selectedId,
+    selectedZone,
+    selectedPotentialId,
+    selectStore,
+    selectZone,
+    selectPotential,
+    clearSelection,
+    clearStore,
+  } = useSelection();
   // The base map (night mode is the dark one), and the coordinate search's pin
   const [baseMap, setBaseMapState] = useState(() => toBaseMapChoice(loadBaseMap()));
   const updateBaseMap = useCallback((next: (choice: BaseMapChoice) => BaseMapChoice) => {
@@ -140,18 +134,6 @@ export default function App() {
   }, []);
   const roadsSetup = useMemo(() => ({ orsKey, notify: showToast }), [orsKey, showToast]);
   const [focusedCity, setFocusedCity] = useState<string | null>(null);
-  // A selected map zone; a store and a zone are never selected at the same time, so one card shows
-  const [selectedZone, setSelectedZone] = useState<ZoneRef | null>(null);
-  // A selected Potential; like a zone, never at the same time as a store
-  const [selectedPotentialId, setSelectedPotentialId] = useState<string | null>(null);
-  // Adding a Potential: placing it (the next map click), then its form; or editing one in the form
-  const [placing, setPlacing] = useState(false);
-  // fromSearch: started from the searched point's popup, whose pin goes once the Potential is added
-  const [potentialForm, setPotentialForm] = useState<{
-    id: string | null;
-    draft: PotentialDraft;
-    fromSearch?: boolean;
-  } | null>(null);
   const [zoomRequest, setZoomRequest] = useState<ZoomRequest | null>(null);
   // Drawing a new zone or editing a zone's shape; the cards are hidden meanwhile so the map is clear
   const [mapMode, setMapMode] = useState<MapMode | null>(null);
@@ -243,18 +225,12 @@ export default function App() {
     openPanel("stores");
   };
 
-  const closeStore = useCallback(() => setSelectedId(null), []);
-  const selectStore = useCallback((id: number) => {
-    setSelectedId(id);
-    setSelectedZone(null);
-    setSelectedPotentialId(null);
-  }, []);
   const selectFromList = useCallback(
     (id: number) => {
       selectStore(id);
-      if (window.innerWidth < NARROW_SCREEN) setPanelOpen(false);
+      closePanelIfNarrow();
     },
-    [selectStore, setPanelOpen],
+    [selectStore, closePanelIfNarrow],
   );
 
   // The view (filters, tab, selected store) in the page's link, and the linked store selected once loaded
@@ -275,31 +251,24 @@ export default function App() {
     { card, closesPanel }: { card: boolean; closesPanel: boolean },
   ) => {
     if (!bounds) return;
-    const wide = window.innerWidth >= NARROW_SCREEN;
-    const phone = window.innerWidth < PHONE_SCREEN;
-    const sheet = wide ? 0 : closesPanel ? PANEL_BAR_ROOM : panelInset;
+    const sheet = !narrow ? 0 : closesPanel ? PANEL_BAR_ROOM : panelInset;
     const cardSheet = card && phone ? openingSheetHeight(mapRef.current?.clientHeight ?? window.innerHeight) : 0;
     setZoomRequest({
       id: Date.now(),
       bounds,
       padLeft: leftInset + 40,
-      padRight: card && wide ? CARD_ROOM : 40,
+      padRight: card && !narrow ? CARD_ROOM : 40,
       padBottom: Math.max(sheet, cardSheet) + 20 || 60,
     });
   };
 
-  // A zone clicked on the map is already in view; one picked in the Layers list is zoomed to
-  const selectZone = useCallback((layerId: string, zoneId: string) => {
-    setSelectedZone({ layerId, zoneId });
-    setSelectedId(null);
-    setSelectedPotentialId(null);
-  }, []);
+  // A zone or Potential clicked on the map is already in view; one picked in a list is zoomed to
   const selectZoneFromList = (layerId: string, zoneId: string) => {
     selectZone(layerId, zoneId);
     const zone = mapLayers.layers.find((l) => l.id === layerId)?.zones.find((z) => z.id === zoneId);
     if (zone) zoomTo(zoneBounds([zone]), { card: true, closesPanel: true });
     if (!mapLayers.layers.find((l) => l.id === layerId)?.visible) mapLayers.updateLayer(layerId, { visible: true });
-    if (window.innerWidth < NARROW_SCREEN) setPanelOpen(false);
+    closePanelIfNarrow();
   };
   // The same, as a callback that never changes, for the memoised store card
   const selectZoneRef = useRef(selectZoneFromList);
@@ -324,10 +293,9 @@ export default function App() {
     const layer = mapLayers.layers.find((l) => l.id === layerId);
     if (!layer) return;
     if (!layer.visible) mapLayers.updateLayer(layerId, { visible: true });
-    setSelectedId(null);
-    setSelectedZone(null);
+    clearSelection();
     setMapMode({ kind: "draw", layerId, color: layer.color });
-    if (window.innerWidth < NARROW_SCREEN) setPanelOpen(false);
+    closePanelIfNarrow();
   };
 
   const finishDrawing = (polygons: PolygonRings[]) => {
@@ -335,7 +303,7 @@ export default function App() {
     const zone = mapLayers.addZone(mapMode.layerId, polygons);
     setMapMode(null);
     // The new zone's card opens so it can be named
-    if (zone) setSelectedZone({ layerId: mapMode.layerId, zoneId: zone.id });
+    if (zone) selectZone(mapMode.layerId, zone.id);
   };
 
   const startEditingShape = () => {
@@ -360,7 +328,7 @@ export default function App() {
   const deleteSelectedZone = () => {
     if (!zoneSelection) return;
     mapLayers.removeZone(zoneSelection.layer.id, zoneSelection.zone.id);
-    setSelectedZone(null);
+    clearSelection();
     showToast(`Deleted "${zoneSelection.zone.name || "Unnamed zone"}"`);
   };
 
@@ -372,123 +340,49 @@ export default function App() {
     [lat, lng],
   ];
 
-  // A Potential clicked on the map is already in view; one picked in the list is zoomed to
-  const selectPotential = useCallback((id: string) => {
-    setSelectedPotentialId(id);
-    setSelectedId(null);
-    setSelectedZone(null);
-  }, []);
   const selectPotentialFromList = (p: Potential) => {
     selectPotential(p.id);
     zoomTo(pointBounds(p.lat, p.lng), { card: true, closesPanel: true });
-    if (window.innerWidth < NARROW_SCREEN) setPanelOpen(false);
+    closePanelIfNarrow();
   };
 
-  // A new Potential's form, with the city of the nearest store and your name filled in
-  const newDraft = (point: LatLng): PotentialDraft => ({
-    name: "",
-    city: nearestByAir(point, stores, 1)[0]?.store.city ?? "",
-    district: "",
-    lat: point.lat,
-    lng: point.lng,
-    status: "study",
-    size: null,
-    askingRentAnnual: null,
-    expectedOpd: null,
-    contact: "",
-    notes: "",
-    feasibilityLink: "",
-    dropReason: "",
+  const {
+    placing,
+    startPlacing,
+    cancelPlacing,
+    potentialForm,
+    openNewPotential,
+    formPoint,
+    changeForm,
+    editPotentialInForm,
+    saveForm,
+    cancelForm,
+    setPotentialStatus,
+    deletePotential,
+    exportPotentials,
+    importPotentials,
+    copyForSheet,
+    downloadTemplate,
+  } = usePotentialActions({
+    potentials,
+    stores,
     addedBy: settings.addedBy,
+    showToast,
+    select: selectPotential,
+    clearSelection,
+    zoomToPoint: ({ lat, lng }) => zoomTo(pointBounds(lat, lng), { card: true, closesPanel: true }),
+    onPlacing: () => {
+      setMapMode(null);
+      closePanelIfNarrow();
+    },
+    onAddedFromSearch: () => setSearchPin(null),
   });
-  const startPlacing = () => {
-    setSelectedId(null);
-    setSelectedZone(null);
-    setSelectedPotentialId(null);
-    setMapMode(null);
-    setPlacing(true);
-    if (window.innerWidth < NARROW_SCREEN) setPanelOpen(false);
-  };
-  const cancelPlacing = useCallback(() => setPlacing(false), []);
-  const openNewPotential = (point: LatLng, fromSearch = false) => {
-    setPlacing(false);
-    setSelectedId(null);
-    setSelectedZone(null);
-    setSelectedPotentialId(null);
-    setPotentialForm({ id: null, draft: newDraft(point), fromSearch });
-  };
-  // A click on the map while placing opens the form there; with the form open, it moves the pin
-  const formPoint = (lat: number, lng: number) => {
-    if (potentialForm) setPotentialForm({ ...potentialForm, draft: { ...potentialForm.draft, lat, lng } });
-    else if (placing) openNewPotential({ lat, lng });
-  };
-  const editPotentialInForm = (p: Potential) => {
-    const { id, createdAt: _c, updatedAt: _u, statusChangedAt: _s, ...draft } = p;
-    setPotentialForm({ id, draft });
-    zoomTo(pointBounds(p.lat, p.lng), { card: true, closesPanel: true });
-  };
-  const cancelForm = useCallback(() => setPotentialForm(null), []);
-  const saveForm = () => {
-    if (!potentialForm) return;
-    if (potentialForm.id) {
-      // A draft whose row reached the sheet while its form was open is edited in the sheet now
-      if (potentials.update(potentialForm.id, potentialForm.draft)) showToast("Potential saved");
-      else showToast("It's in the sheet now, so it's edited there. Nothing was changed");
-      setSelectedPotentialId(potentialForm.id);
-    } else {
-      const p = potentials.add(potentialForm.draft);
-      setSelectedPotentialId(p.id);
-      if (potentialForm.fromSearch) setSearchPin(null);
-      showToast(`Added the potential "${p.name}"`);
-    }
-    setPotentialForm(null);
-  };
-  const setPotentialStatus = (p: Potential, status: PotentialStatus, dropReason = "") => {
-    const next = withStatus(p, status, dropReason);
-    if (!next) return;
-    potentials.replace(next);
-    showToast(`"${p.name}" is now ${status === "study" ? "under study" : status}`);
-  };
-  const deletePotential = (p: Potential) => {
-    potentials.remove(p.id);
-    setSelectedPotentialId(null);
-    showToast(`Deleted the potential "${p.name}"`);
-  };
-  const exportPotentials = (kind: "csv" | "kml") => {
-    const name = potentialsFileName(kind);
-    if (kind === "csv") download(name, potentialsToCsv(potentials.list, potentials.draftIds), "text/csv;charset=utf-8");
-    else download(name, potentialsToKml(potentials.list, potentials.draftIds), "application/vnd.google-earth.kml+xml");
-    showToast(`Saved ${name} with ${potentials.list.length} potentials`);
-  };
-  const importPotentials = async (file: File) => {
-    try {
-      const r = potentials.importFile(await file.text());
-      const parts = [`${r.added} added`, `${r.updated} updated`];
-      if (r.skipped) parts.push(`${r.skipped} skipped (no name or location)`);
-      showToast(`Potentials from ${file.name}: ${parts.join(", ")}`);
-    } catch (e) {
-      showToast(`Couldn't read ${file.name}: ${e instanceof Error ? e.message : String(e)}`);
-    }
-  };
+
   const potentialCounts = useMemo(() => {
     const study = potentials.list.filter((p) => p.status === "study").length;
     const drafts = potentials.drafts.length;
     return `${potentials.list.length} ${potentials.list.length === 1 ? "potential" : "potentials"} · ${study} under study${drafts ? ` · ${drafts} ${drafts === 1 ? "draft" : "drafts"}` : ""}`;
   }, [potentials.list, potentials.drafts]);
-  // Drafts as rows for the Potentials tab, in its column order once it's been read
-  const copyForSheet = async (list: Potential[]) => {
-    const n = list.length;
-    if (await copyText(potentialSheetRows(list, potentials.tabHeaders)))
-      showToast(
-        `Copied ${n === 1 ? "a row" : `${n} rows`} for the Potentials tab. Paste into the first empty row of the tab`,
-      );
-    else showToast("Couldn't copy. Your browser blocked the clipboard");
-  };
-  const downloadTemplate = () => {
-    download(TEMPLATE_FILE_NAME, potentialsTemplateCsv(), "text/csv;charset=utf-8");
-    showToast(`Saved ${TEMPLATE_FILE_NAME}. Import it into your spreadsheet as a new sheet`);
-  };
-
   // The stores that pass the filters, with their renewal dates and zones worked out
   const exportCsv = () => {
     if (!filteredStores.length) {
@@ -551,11 +445,11 @@ export default function App() {
     if (!keyState.current.busy) setFocusMode(true);
   }, []);
   const toggleSearch = useCallback(() => setSearchOpen((open) => !open), []);
-  const { clearError } = data;
+  const { startImport } = data;
   const openUpload = useCallback(() => {
-    clearError();
+    startImport();
     setIsUploadModalOpen(true);
-  }, [clearError]);
+  }, [startImport]);
   const openSettings = useCallback(() => setIsSettingsOpen(true), []);
 
   const railBadges = useMemo(
@@ -639,9 +533,7 @@ export default function App() {
             ref={mapRef}
             className={`map-container absolute inset-0 ${cardInset ? "sheet-open" : ""}`}
             style={{ "--sheet-inset": `${bottomInset}px` } as CSSProperties}
-            onClick={() => {
-              if (selectedId !== null) setSelectedId(null);
-            }}
+            onClick={clearStore}
           >
             <MapComponent
               stores={filteredStores}
@@ -653,9 +545,7 @@ export default function App() {
               selectedId={selectedId}
               onSelectStore={selectStore}
               onMapClick={() => {
-                setSelectedId(null);
-                setSelectedZone(null);
-                setSelectedPotentialId(null);
+                clearSelection();
                 setFocusedCity(null);
               }}
               allStores={stores}
@@ -713,7 +603,7 @@ export default function App() {
                 onSelectStore={selectStore}
                 searchPin={searchPin}
                 route={searchPin ? routeInfo : null}
-                onClose={closeStore}
+                onClose={clearSelection}
                 onInset={setCardInset}
               />
             </ErrorBoundary>
@@ -739,7 +629,7 @@ export default function App() {
                   onSelectStore={selectStore}
                   onSelectZone={openZone}
                   onCopied={showToast}
-                  onClose={() => setSelectedPotentialId(null)}
+                  onClose={clearSelection}
                   onInset={setCardInset}
                 />
               </ErrorBoundary>
@@ -751,7 +641,7 @@ export default function App() {
                 mode={potentialForm.id ? "edit" : "add"}
                 draft={potentialForm.draft}
                 cities={allCities}
-                onChange={(patch) => setPotentialForm((f) => (f ? { ...f, draft: { ...f.draft, ...patch } } : f))}
+                onChange={changeForm}
                 onSave={saveForm}
                 onCancel={cancelForm}
               />
@@ -768,7 +658,7 @@ export default function App() {
                   onChange={(patch, delay) =>
                     mapLayers.updateZone(zoneSelection.layer.id, zoneSelection.zone.id, patch, delay)
                   }
-                  onClose={() => setSelectedZone(null)}
+                  onClose={clearSelection}
                   onEditShape={startEditingShape}
                   onDelete={deleteSelectedZone}
                   onInset={setCardInset}
@@ -802,7 +692,7 @@ export default function App() {
               onCityFocus={(city) => {
                 filters.setCityFilter(city);
                 setFocusedCity(city);
-                if (window.innerWidth < NARROW_SCREEN) setPanelOpen(false);
+                closePanelIfNarrow();
               }}
               filters={filters}
               allCities={allCities}

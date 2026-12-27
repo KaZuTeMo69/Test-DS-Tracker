@@ -23,20 +23,3 @@ export function paymentInfo(s: Store, on: Date = today()): PaymentInfo {
   const days = daysBetween(on, date);
   return { status: days < 0 ? "overdue" : days <= PAYMENT_WARNING_DAYS ? "due" : "later", date, days };
 }
-
-/** How many of the stores have a payment due within the warning window, and how many are overdue. */
-export function paymentCounts(stores: Store[], on: Date = today()): { due: number; overdue: number } {
-  const counts = { due: 0, overdue: 0 };
-  for (const s of stores) {
-    const { status } = paymentInfo(s, on);
-    if (status === "due" || status === "overdue") counts[status]++;
-  }
-  return counts;
-}
-
-export const PAYMENT_LABEL: Record<PaymentStatus, string> = {
-  overdue: "Payment overdue",
-  due: "Payment due",
-  later: "Payment scheduled",
-  none: "No next payment",
-};

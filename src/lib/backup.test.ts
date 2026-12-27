@@ -16,8 +16,7 @@ const memoryLayers = (layers: ZoneLayer[] = []) => {
   return {
     store,
     load: async () => ({ layers: [...store.layers] }),
-    clear: async () => void (store.layers = []),
-    save: async (l: ZoneLayer) => void store.layers.push(l),
+    replace: async (list: ZoneLayer[]) => void (store.layers = [...list]),
   };
 };
 
@@ -63,9 +62,15 @@ describe("making a backup", () => {
     expect(all.entries.orsKey).toBe("secret-key");
   });
 
-  it("still works when the layer database can't be read", async () => {
+  it("says so when the layers can't be read, rather than saving none", async () => {
     const blocked = { ...memoryLayers(), load: () => Promise.reject(new Error("blocked")) };
-    expect((await collectBackup({ sheet: true, orsKey: false }, browser(), blocked)).layers).toEqual([]);
+    const b = await collectBackup({ sheet: true, orsKey: false }, browser(), blocked);
+    const { backup, summary } = readBackup(JSON.stringify(b));
+    expect(summary.layers).toBeNull();
+    // Restoring it keeps the layers the browser has
+    const mine = memoryLayers([LAYER]);
+    await restoreBackup(backup, memoryStorage(), mine);
+    expect(mine.store.layers).toEqual([LAYER]);
   });
 
   it("is named by its day", () => {
@@ -127,6 +132,15 @@ describe("restoring a backup", () => {
     expect(to.data["dst.sheetId"]).toBe("MINE");
     expect(to.data["dst.orsKey"]).toBe("my-key");
     expect(to.data["dst.potentials"]).toBeUndefined();
+  });
+
+  it("leaves everything as it was when it fails part way", async () => {
+    const from = await collectBackup({ sheet: true, orsKey: true }, browser(), memoryLayers([LAYER]));
+    const mine = { "dst.settings": '{"leadDays":30}', "dst.sheetId": "MINE" };
+    const to = memoryStorage({ ...mine });
+    const full = { ...memoryLayers(), replace: () => Promise.reject(new Error("storage full")) };
+    await expect(restoreBackup(from, to, full)).rejects.toThrow("storage full");
+    expect(to.data).toEqual(mine);
   });
 
   it("says so when the browser can't save", async () => {

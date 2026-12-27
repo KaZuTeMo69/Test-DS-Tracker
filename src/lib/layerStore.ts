@@ -46,4 +46,22 @@ export const saveLayer = (layer: ZoneLayer) => run("readwrite", (store) => store
 
 export const deleteLayer = (id: string) => run("readwrite", (store) => store.delete(id)).then(() => undefined);
 
+/** Puts these layers in place of all the saved ones, all together or, if anything fails, not at all. */
+export async function replaceLayers(layers: ZoneLayer[]): Promise<void> {
+  const db = await openDb();
+  return new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE, "readwrite");
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(tx.error ?? new Error("Saving was cancelled"));
+    try {
+      const store = tx.objectStore(STORE);
+      store.clear();
+      for (const layer of layers) store.put(layer);
+    } catch (err) {
+      tx.abort();
+      reject(err);
+    }
+  });
+}
+
 export const clearLayers = () => run("readwrite", (store) => store.clear()).then(() => undefined);
