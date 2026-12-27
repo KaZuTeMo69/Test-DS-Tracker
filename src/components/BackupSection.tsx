@@ -11,12 +11,13 @@ function describe(s: BackupSummary): string {
   const parts = [
     s.settings ? "settings" : "",
     plural(s.potentials, "Potential"),
-    `${plural(s.layers, "map layer")} (${plural(s.zones, "zone")})`,
+    s.layers === null ? "" : `${plural(s.layers, "map layer")} (${plural(s.zones, "zone")})`,
     s.sheet ? "the linked sheet" : "",
     s.orsKey ? "the OpenRouteService key" : "",
   ].filter(Boolean);
   const when = s.savedAt && !Number.isNaN(Date.parse(s.savedAt)) ? ` from ${formatDate(new Date(s.savedAt))}` : "";
-  return `Backup${when}: ${parts.join(", ")}.`;
+  const left = s.layers === null ? " It has no map layers: this browser's are kept." : "";
+  return `Backup${when}: ${parts.join(", ")}.${left}`;
 }
 
 /**
@@ -33,7 +34,12 @@ export default function BackupSection() {
   const save = async () => {
     const backup = await collectBackup({ sheet: withSheet, orsKey: withKey });
     download(backupFileName(), JSON.stringify(backup, null, 2), "application/json");
-    setMessage({ text: `Saved ${backupFileName()}.`, error: false });
+    if (backup.layers) setMessage({ text: `Saved ${backupFileName()}.`, error: false });
+    else
+      setMessage({
+        text: `Saved ${backupFileName()} without the map layers: this browser couldn't read them. Export each layer as KML to keep it.`,
+        error: true,
+      });
   };
 
   const pick = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -96,7 +102,8 @@ export default function BackupSection() {
       {pending && (
         <div className="backup-pending">
           <p className="settings-note">
-            {describe(pending.summary)} Restoring replaces the settings, Potentials and map layers in this browser
+            {describe(pending.summary)} Restoring replaces the settings, Potentials
+            {pending.summary.layers === null ? "" : ", map layers"} and chosen columns in this browser
             {pending.summary.sheet || pending.summary.orsKey ? ", and the linked sheet or key it holds" : ""}, then
             reloads the page.
           </p>

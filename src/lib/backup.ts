@@ -1,5 +1,5 @@
 import { ZoneLayer } from "../types";
-import { clearLayers, loadLayers, saveLayer } from "./layerStore";
+import { loadLayers, replaceLayers } from "./layerStore";
 import { toLayer } from "./layers";
 import { KeyValueStore, POTENTIALS_KEY } from "./potentialRepository";
 import { toPotential } from "./potentials";
@@ -35,12 +35,12 @@ export interface Backup {
   savedAt: string;
   // The entries as saved in the browser (text), and the layers as objects
   entries: Partial<Record<Entry, string>>;
-  layers: ZoneLayer[];
+  layers: ZoneLayer[] | null; // null when they couldn't be read: restoring then keeps the browser's own
 }
 
 export interface BackupSummary {
   potentials: number;
-  layers: number;
+  layers: number | null;
   zones: number;
   settings: boolean;
   sheet: boolean;
@@ -51,11 +51,10 @@ export interface BackupSummary {
 
 interface LayerStore {
   load(): Promise<{ layers: ZoneLayer[] }>;
-  clear(): Promise<void>;
-  save(layer: ZoneLayer): Promise<void>;
+  replace(layers: ZoneLayer[]): Promise<void>;
 }
 
-const browserLayers: LayerStore = { load: loadLayers, clear: clearLayers, save: saveLayer };
+const browserLayers: LayerStore = { load: loadLayers, replace: replaceLayers };
 
 function browserStorage(): KeyValueStore | null {
   try {
@@ -65,7 +64,7 @@ function browserStorage(): KeyValueStore | null {
   }
 }
 
-/** The backup of this browser. Layers that can't be read (the browser's database blocked) count as none. */
+/** The backup of this browser. Layers that can't be read (the browser's database blocked) are left out as null. */
 export async function collectBackup(
   include: { sheet: boolean; orsKey: boolean },
   storage: KeyValueStore | null = browserStorage(),
@@ -81,7 +80,7 @@ export async function collectBackup(
   }
   const layers = await layerStore.load().then(
     (r) => r.layers,
-    () => [],
+    () => null,
   );
   return { kind: BACKUP_KIND, format: FORMAT, appVersion: APP_VERSION, savedAt: now.toISOString(), entries, layers };
 }
@@ -123,7 +122,7 @@ export function readBackup(text: string): { backup: Backup; summary: BackupSumma
   }
   if (kept.length) entries.potentials = JSON.stringify(kept);
   else delete entries.potentials;
-  const layers = (Array.isArray(raw.layers) ? raw.layers : []).map(toLayer).filter((l): l is ZoneLayer => !!l);
+  const layers = Array.isArray(raw.layers) ? raw.layers.map(toLayer).filter((l): l is ZoneLayer => !!l) : null;
 
   const backup: Backup = {
     kind: BACKUP_KIND,
@@ -137,8 +136,8 @@ export function readBackup(text: string): { backup: Backup; summary: BackupSumma
     backup,
     summary: {
       potentials: kept.length,
-      layers: layers.length,
-      zones: layers.reduce((n, l) => n + l.zones.length, 0),
+      layers: layers && layers.length,
+      zones: (layers ?? []).reduce((n, l) => n + l.zones.length, 0),
       settings: !!entries.settings,
       sheet: !!entries.sheetId,
       orsKey: !!entries.orsKey,
@@ -151,7 +150,8 @@ export function readBackup(text: string): { backup: Backup; summary: BackupSumma
 /**
  * Puts a backup in place of this browser's data: settings, base map, Potentials and layers are replaced (removed
  * if the backup has none). The linked sheet and the key are replaced only when the backup has them, so a backup
- * made without them keeps this browser's. The page should be reloaded afterwards to read it all again.
+ * made without them keeps this browser's; so do layers the backup couldn't read. If anything fails, everything is
+ * left as it was. The page should be reloaded afterwards to read it all again.
  */
 export async function restoreBackup(
   backup: Backup,
@@ -159,11 +159,19 @@ export async function restoreBackup(
   layerStore: LayerStore = browserLayers,
 ): Promise<void> {
   if (!storage) throw new Error("This browser doesn't let the app save anything (private browsing?).");
-  for (const [name, key] of Object.entries(ENTRIES) as [Entry, string][]) {
-    const value = backup.entries[name];
-    if (value) storage.setItem(key, value);
-    else if (!OPTIONAL.includes(name)) storage.removeItem(key);
+  const put = (key: string, value: string | null) =>
+    value === null ? storage.removeItem(key) : storage.setItem(key, value);
+  const before = Object.values(ENTRIES).map((key) => [key, storage.getItem(key)] as const);
+  try {
+    for (const [name, key] of Object.entries(ENTRIES) as [Entry, string][]) {
+      const value = backup.entries[name];
+      if (value || !OPTIONAL.includes(name)) put(key, value ?? null);
+    }
+    if (backup.layers) await layerStore.replace(backup.layers);
+  } catch (err) {
+    // Emptied first, so there's room to put the old values back if the storage was full
+    for (const [key] of before) storage.removeItem(key);
+    for (const [key, value] of before) put(key, value);
+    throw err;
   }
-  await layerStore.clear();
-  for (const layer of backup.layers) await layerStore.save(layer);
 }
