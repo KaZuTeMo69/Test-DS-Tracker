@@ -4,6 +4,7 @@ import { Backup, BackupSummary, backupFileName, collectBackup, readBackup, resto
 import { formatDate } from "../lib/contract";
 import { plural } from "../lib/format";
 import { download } from "../lib/download";
+import { loadSheetId } from "../lib/storage";
 import ConfirmButton from "./ConfirmButton";
 
 function describe(s: BackupSummary): string {
@@ -29,6 +30,11 @@ export default function BackupSection() {
   const [pending, setPending] = useState<{ backup: Backup; summary: BackupSummary } | null>(null);
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  // A backup from someone else could quietly point the app at another sheet
+  const newSheet = pending?.backup.entries.sheetId;
+  const linked = loadSheetId();
+  const otherSheet = newSheet && linked && newSheet !== linked;
 
   const save = async () => {
     const backup = await collectBackup({ sheet: withSheet, orsKey: withKey });
@@ -106,6 +112,12 @@ export default function BackupSection() {
             {pending.summary.sheet || pending.summary.orsKey ? ", and the linked sheet or key it holds" : ""}, then
             reloads the page.
           </p>
+          {otherSheet && (
+            <p className="settings-note backup-warning" role="alert">
+              <b>This switches the app to a different Google Sheet</b> (its ID ends in {newSheet.slice(-6)}; the one
+              linked now ends in {linked.slice(-6)}). Only continue if you know where this file came from.
+            </p>
+          )}
           <div className="backup-actions">
             <ConfirmButton
               className="layer-action"
