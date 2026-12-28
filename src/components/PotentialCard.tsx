@@ -1,6 +1,6 @@
 import { CSSProperties, KeyboardEvent, ReactNode, useMemo, useState } from "react";
 import { ColumnChoices } from "../lib/importer";
-import { Check, ClipboardCopy, Copy, ExternalLink, MapPin, Pencil, X } from "lucide-react";
+import { Check, ClipboardCopy, Copy, ExternalLink, MapPin, Pencil, X, Lock } from "lucide-react";
 import CardFrame from "./CardFrame";
 import ConfirmButton from "./ConfirmButton";
 import NearbyStores from "./NearbyStores";
@@ -553,7 +553,13 @@ export default function PotentialCard(props: PotentialCardProps) {
         <div className="flex flex-wrap gap-1.5 store-card-chips items-center">
           <span className="potential-kind">Potential</span>
           <StatusBadge status={p.status} />
-          {draft && <span className="potential-draft">Draft — not in sheet yet</span>}
+          {draft ? (
+            <span className="potential-draft">Draft — not in sheet yet</span>
+          ) : (
+            <span className="potential-locked" title="Change its status, edit or delete it in the Google Sheet">
+              <Lock size={11} aria-hidden="true" /> From sheet, read-only
+            </span>
+          )}
         </div>
         {draft ? (
           <>
@@ -584,7 +590,7 @@ export default function PotentialCard(props: PotentialCardProps) {
                   From the Potentials tab: find <span className="whitespace-nowrap">{p.id}</span> there.
                 </>
               )}{" "}
-              Changes show at the next sync.
+              Change its status or delete it there; it shows at the next sync.
             </span>
           </div>
         )}

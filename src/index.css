@@ -4274,6 +4274,25 @@ body {
   white-space: nowrap;
 }
 
+.potential-locked {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--token-color-text-secondary);
+  padding: 2px 8px !important;
+  margin: 0 !important;
+  border-radius: 999px;
+  border: 1px solid #333333;
+  white-space: nowrap;
+}
+
+.backup-warning,
+.backup-warning b {
+  color: #fbbf24;
+}
+
 .potential-row-draft {
   flex-shrink: 0;
   margin-left: auto !important;

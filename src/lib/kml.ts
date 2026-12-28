@@ -135,23 +135,24 @@ export function parseKmlBytes(bytes: Uint8Array, max = MAX_ZONE_FILE_BYTES): Par
   const problem = zoneFileProblem(bytes.length, max);
   if (problem) throw new Error(problem);
   if (!isZip(bytes)) return parseKML(strFromU8(bytes));
-  let files: Record<string, Uint8Array>;
-  // A KML that would unzip to more than the limit isn't unzipped
-  let oversized = false;
-  try {
-    files = unzipSync(bytes, {
-      filter: (f) => {
-        if (!f.name.toLowerCase().endsWith(".kml")) return false;
-        if (f.originalSize > max) oversized = true;
-        return !oversized;
-      },
-    });
-  } catch {
-    throw new Error("the KMZ file is damaged");
-  }
-  if (oversized) throw new Error(`the KML inside ${tooBig(max).replace("it's", "is")}`);
+  // Look at what's inside first, then unzip only the KML that's read, and only if it's not too large: a small KMZ
+  // can hold a lot
+  const sizes = new Map<string, number>();
+  const unzip = (filter: (file: { name: string; originalSize: number }) => boolean) => {
+    try {
+      return unzipSync(bytes, { filter });
+    } catch {
+      throw new Error("the KMZ file is damaged");
+    }
+  };
+  unzip((f) => {
+    if (f.name.toLowerCase().endsWith(".kml")) sizes.set(f.name, f.originalSize);
+    return false;
+  });
   // The main document is doc.kml by convention; otherwise take the first KML inside
-  const names = Object.keys(files).sort((a, b) => Number(b.endsWith("doc.kml")) - Number(a.endsWith("doc.kml")));
-  if (!names.length) throw new Error("the KMZ file has no KML inside");
-  return parseKML(strFromU8(files[names[0]]));
+  const names = [...sizes.keys()];
+  const main = names.find((n) => n.endsWith("doc.kml")) ?? names[0];
+  if (!main) throw new Error("the KMZ file has no KML inside");
+  if (sizes.get(main)! > max) throw new Error(`the KML inside ${tooBig(max).replace("it's", "is")}`);
+  return parseKML(strFromU8(unzip((f) => f.name === main && f.originalSize <= max)[main]));
 }
