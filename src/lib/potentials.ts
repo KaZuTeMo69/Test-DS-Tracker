@@ -1,5 +1,5 @@
 import { Store, ZoneLayer } from "../types";
-import { csvCell, STORE_SHEET_HEADERS } from "./csvExport";
+import { csvCell, plainCell, STORE_SHEET_HEADERS } from "./csvExport";
 import { escapeXml } from "./kmlExport";
 import { ColumnChoices, normalizeHeader, parseDelimited, StoreField, storeColumnFields } from "./importer";
 import { pointInZone, ZoneHit } from "./coverage";
@@ -561,9 +561,16 @@ const STORE_VALUE: Partial<Record<StoreField, (p: Potential) => string | number 
   lng: (p) => p.lng,
 };
 
-// A cell for a tab-separated row: tabs and line breaks would split it, so they become spaces
+// A cell for a tab-separated row: tabs and line breaks would split it, so they become spaces. Pasted into a sheet,
+// text that starts like a formula would run, so it's marked as plain text
 export const tsvCell = (v: string | number | null | undefined) =>
-  v === null || v === undefined ? "" : String(v).replace(/[\t\r\n]+/g, " ");
+  v === null || v === undefined
+    ? ""
+    : plainCell(
+        String(v)
+          .replace(/[\t\r\n]+/g, " ")
+          .trim(),
+      );
 
 /**
  * One tab-separated row to paste into the store sheet: the Potential's values under the columns they belong to, in

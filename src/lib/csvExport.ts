@@ -27,14 +27,18 @@ const SHEET_COLUMNS: Array<[string, (s: Store) => string | number | null | undef
 /** The store sheet's column headers, in the order of the sample sheet (and of the CSV export). */
 export const STORE_SHEET_HEADERS = SHEET_COLUMNS.map(([header]) => header);
 
-// Spreadsheet apps run a cell that starts with = + @ (or - followed by text) as a formula, so such text is
-// written with a leading apostrophe, which they show as plain text
-const FORMULA_START = /^(?:[=+@\t\r]|-(?![\d.]))/;
+// Spreadsheet apps run a cell that starts with = + - or @ as a formula, also after spaces or in the full-width
+// letters of some keyboards. A negative number is the one thing that may start so
+const FORMULA_START = /^\s*[=+@\-＝＋＠－]|^[\t\r]/;
+const NEGATIVE_NUMBER = /^-[\d,]*\.?\d+$/;
+
+/** Text as a spreadsheet should take it: anything it would run as a formula gets an apostrophe in front. */
+export const plainCell = (text: string) =>
+  FORMULA_START.test(text) && !NEGATIVE_NUMBER.test(text) ? `'${text}` : text;
 
 export function csvCell(v: string | number | null | undefined): string {
   if (v === null || v === undefined) return "";
-  let text = String(v);
-  if (typeof v === "string" && FORMULA_START.test(text)) text = `'${text}`;
+  const text = typeof v === "string" ? plainCell(v) : String(v);
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
